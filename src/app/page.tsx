@@ -22,22 +22,32 @@ interface WorkloadPreset {
   useRouting: boolean;
   useBatching: boolean;
   useMeterline: boolean;
+  outputTrimPct: number;
 }
 
 const MODELS: ModelPricing[] = [
-  { id: "gpt-4o", name: "GPT-4o", provider: "OpenAI", inputPer1M: 2.5, outputPer1M: 10.0, tier: "flagship" },
+  // OpenAI (2026 lineup + legacy reference)
+  { id: "gpt-6-astra", name: "GPT-6 Astra", provider: "OpenAI", inputPer1M: 10.0, outputPer1M: 50.0, tier: "flagship" },
+  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", provider: "OpenAI", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid" },
+  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", provider: "OpenAI", inputPer1M: 1.0, outputPer1M: 5.0, tier: "mid" },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "OpenAI", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small" },
+  { id: "gpt-4o", name: "GPT-4o (legacy)", provider: "OpenAI", inputPer1M: 2.5, outputPer1M: 10.0, tier: "flagship" },
   { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "OpenAI", inputPer1M: 0.15, outputPer1M: 0.6, tier: "small" },
-  { id: "claude-sonnet", name: "Claude 3.5 Sonnet", provider: "Anthropic", inputPer1M: 3.0, outputPer1M: 15.0, tier: "flagship" },
-  { id: "claude-haiku", name: "Claude 3.5 Haiku", provider: "Anthropic", inputPer1M: 0.8, outputPer1M: 4.0, tier: "small" },
-  { id: "gemini-pro", name: "Gemini 1.5 Pro", provider: "Google", inputPer1M: 1.25, outputPer1M: 5.0, tier: "mid" },
-  { id: "gemini-flash", name: "Gemini 1.5 Flash", provider: "Google", inputPer1M: 0.075, outputPer1M: 0.3, tier: "small" },
+  // Anthropic (2026 lineup)
+  { id: "claude-fable-5.2", name: "Claude Fable 5.2", provider: "Anthropic", inputPer1M: 8.0, outputPer1M: 40.0, tier: "flagship" },
+  { id: "claude-opus-5.5", name: "Claude Opus 5.5", provider: "Anthropic", inputPer1M: 4.0, outputPer1M: 20.0, tier: "flagship" },
+  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", provider: "Anthropic", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid" },
+  { id: "claude-haiku-5.5", name: "Claude Haiku 5.5", provider: "Anthropic", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small" },
+  // Google (2026 preview tiers)
+  { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", provider: "Google", inputPer1M: 2.0, outputPer1M: 12.0, tier: "mid" },
+  { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite", provider: "Google", inputPer1M: 0.25, outputPer1M: 1.5, tier: "small" },
 ];
 
 const PRESETS: WorkloadPreset[] = [
   {
     id: "support",
     label: "Support Bot",
-    modelId: "gpt-4o",
+    modelId: "gpt-6.1-sol",
     requests: 100000,
     inputTokens: 1500,
     outputTokens: 400,
@@ -45,11 +55,12 @@ const PRESETS: WorkloadPreset[] = [
     useRouting: true,
     useBatching: false,
     useMeterline: true,
+    outputTrimPct: 20,
   },
   {
     id: "rag",
     label: "RAG / Doc Q&A",
-    modelId: "claude-sonnet",
+    modelId: "claude-sonnet-5.5",
     requests: 50000,
     inputTokens: 4000,
     outputTokens: 500,
@@ -57,11 +68,12 @@ const PRESETS: WorkloadPreset[] = [
     useRouting: true,
     useBatching: false,
     useMeterline: true,
+    outputTrimPct: 15,
   },
   {
     id: "coding",
     label: "Code Assistant",
-    modelId: "claude-sonnet",
+    modelId: "claude-opus-5.5",
     requests: 30000,
     inputTokens: 3000,
     outputTokens: 900,
@@ -69,11 +81,12 @@ const PRESETS: WorkloadPreset[] = [
     useRouting: false,
     useBatching: false,
     useMeterline: true,
+    outputTrimPct: 10,
   },
   {
     id: "batch",
     label: "Batch Pipeline",
-    modelId: "gemini-pro",
+    modelId: "gemini-3.1-pro",
     requests: 200000,
     inputTokens: 2000,
     outputTokens: 300,
@@ -81,12 +94,16 @@ const PRESETS: WorkloadPreset[] = [
     useRouting: false,
     useBatching: true,
     useMeterline: true,
+    outputTrimPct: 25,
   },
 ];
 
+const USD_TO_INR = 84;
+
 export default function HomePage() {
   const [activePreset, setActivePreset] = useState<string>("support");
-  const [modelId, setModelId] = useState<string>("gpt-4o");
+  const [currency, setCurrency] = useState<"USD" | "INR">("USD");
+  const [modelId, setModelId] = useState<string>("gpt-6.1-sol");
   const [requestsPerMonth, setRequestsPerMonth] = useState<number>(100000);
   const [avgInputTokens, setAvgInputTokens] = useState<number>(1500);
   const [avgOutputTokens, setAvgOutputTokens] = useState<number>(400);
@@ -95,6 +112,7 @@ export default function HomePage() {
   const [useBatching, setUseBatching] = useState<boolean>(false);
   const [useRouting, setUseRouting] = useState<boolean>(true);
   const [useMeterline, setUseMeterline] = useState<boolean>(true);
+  const [outputTrimPct, setOutputTrimPct] = useState<number>(20);
   const [planFee, setPlanFee] = useState<number>(50);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -108,6 +126,7 @@ export default function HomePage() {
     setUseRouting(preset.useRouting);
     setUseBatching(preset.useBatching);
     setUseMeterline(preset.useMeterline);
+    setOutputTrimPct(preset.outputTrimPct);
   };
 
   const breakdown = useMemo(() => {
@@ -125,17 +144,21 @@ export default function HomePage() {
     const cachingSaving = useCaching ? baselineInput * 0.4 : 0;
     runningCost -= cachingSaving;
 
-    // 2. Traffic routing to smaller model for simple queries (saves ~35% of remaining)
+    // 2. Output token reduction (shorter responses / lower reasoning overhead)
+    const outputTrimSaving = baselineOutput * (outputTrimPct / 100);
+    runningCost -= outputTrimSaving;
+
+    // 3. Traffic routing to smaller model for simple queries (saves ~35% of remaining)
     const routingSaving = useRouting && model.tier !== "small" ? runningCost * 0.35 : 0;
     runningCost -= routingSaving;
 
-    // 3. Batch API discount (saves ~25% of remaining non-urgent traffic)
+    // 4. Batch API discount (saves ~25% of remaining non-urgent traffic)
     const batchingSaving = useBatching ? runningCost * 0.25 : 0;
     runningCost -= batchingSaving;
 
     const preMeterlineCost = runningCost;
 
-    // 4. Meterline 20% committed-capacity discount (applied last to avoid double-counting)
+    // 5. Meterline 20% committed-capacity discount (applied last to avoid double-counting)
     const meterlineSaving = useMeterline ? preMeterlineCost * 0.2 : 0;
     runningCost -= meterlineSaving;
 
@@ -143,7 +166,7 @@ export default function HomePage() {
     const savingsPct = baselineTotal > 0 ? (totalSavings / baselineTotal) * 100 : 0;
     const remainingPct = baselineTotal > 0 ? (runningCost / baselineTotal) * 100 : 0;
 
-    // Break-even check for a fixed monthly plan fee at 20% Meterline discount
+    // Break-even check for a fixed monthly plan fee (stored in USD) at 20% Meterline discount
     const breakEvenSpend = planFee > 0 ? planFee / 0.2 : 0;
     const netPlanBenefit = useMeterline ? meterlineSaving - planFee : -planFee;
     const planPaysOff = useMeterline && meterlineSaving >= planFee;
@@ -152,6 +175,7 @@ export default function HomePage() {
       model,
       baselineTotal,
       cachingSaving,
+      outputTrimSaving,
       routingSaving,
       batchingSaving,
       preMeterlineCost,
@@ -173,11 +197,18 @@ export default function HomePage() {
     useBatching,
     useRouting,
     useMeterline,
+    outputTrimPct,
     planFee,
   ]);
 
-  const fmt = (n: number) =>
-    n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+  const fmt = (usdAmount: number) => {
+    const value = currency === "INR" ? usdAmount * USD_TO_INR : usdAmount;
+    return value.toLocaleString(currency === "INR" ? "en-IN" : "en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: currency === "INR" ? 0 : 2,
+    });
+  };
 
   const handleCopyReport = async () => {
     const planStatus = useMeterline
@@ -187,13 +218,14 @@ export default function HomePage() {
       : "Meterline disabled";
 
     const report = [
-      `TokenTrim · LLM Cost Optimization Report`,
+      `TokenTrim · LLM Cost Optimization Report (${currency})`,
       `Model: ${breakdown.model.provider} — ${breakdown.model.name}`,
       `Volume: ${requestsPerMonth.toLocaleString()} req/mo (${avgInputTokens} in / ${avgOutputTokens} out tokens)`,
+      `Output Trim: ${outputTrimPct}%`,
       `Current Spend: ${fmt(breakdown.baselineTotal)}/mo`,
       `Optimized Spend: ${fmt(breakdown.finalTotal)}/mo`,
       `Total Savings: ${fmt(breakdown.totalSavings)}/mo (${breakdown.savingsPct.toFixed(1)}%)`,
-      `Plan Check ($${planFee}/mo fee): ${planStatus}`,
+      `Plan Check (${fmt(planFee)}/mo fee): ${planStatus}`,
     ].join("\n");
 
     try {
@@ -201,17 +233,39 @@ export default function HomePage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Clipboard API fallback not needed in modern HTTPS contexts
+      // Clipboard API requires HTTPS / user gesture
     }
   };
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 py-10 px-4">
       <div className="max-w-4xl mx-auto space-y-8">
-        <header className="text-center space-y-2">
-          <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
-            Meterline · TokenTrim
-          </span>
+        <header className="text-center space-y-3">
+          <div className="flex items-center justify-center gap-2">
+            <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
+              Meterline · TokenTrim
+            </span>
+            <div className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setCurrency("USD")}
+                className={`rounded-full px-2.5 py-0.5 transition ${
+                  currency === "USD" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                USD ($)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrency("INR")}
+                className={`rounded-full px-2.5 py-0.5 transition ${
+                  currency === "INR" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                INR (₹)
+              </button>
+            </div>
+          </div>
           <h1 className="text-3xl font-bold tracking-tight">LLM Cost Optimizer</h1>
           <p className="text-slate-600">
             Estimate your monthly API spend and see non-double-counted savings across optimization levers.
@@ -331,6 +385,27 @@ export default function HomePage() {
                 />
                 Prompt caching (~40% input savings)
               </label>
+
+              <div className="space-y-1 py-1">
+                <div className="flex justify-between text-xs text-slate-600">
+                  <label htmlFor="outputTrim">Output token trimming (concise responses)</label>
+                  <span className="font-semibold text-slate-900">{outputTrimPct}%</span>
+                </div>
+                <input
+                  id="outputTrim"
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={5}
+                  value={outputTrimPct}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setOutputTrimPct(Number(e.target.value));
+                  }}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -424,6 +499,10 @@ export default function HomePage() {
                 <div className="flex justify-between text-slate-600">
                   <span>Prompt caching</span>
                   <span className="font-medium text-emerald-700">-{fmt(breakdown.cachingSaving)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Output trimming ({outputTrimPct}%)</span>
+                  <span className="font-medium text-emerald-700">-{fmt(breakdown.outputTrimSaving)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Traffic routing</span>
