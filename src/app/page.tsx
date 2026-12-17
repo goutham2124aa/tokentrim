@@ -11,6 +11,19 @@ interface ModelPricing {
   tier: "flagship" | "mid" | "small";
 }
 
+interface WorkloadPreset {
+  id: string;
+  label: string;
+  modelId: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  useCaching: boolean;
+  useRouting: boolean;
+  useBatching: boolean;
+  useMeterline: boolean;
+}
+
 const MODELS: ModelPricing[] = [
   { id: "gpt-4o", name: "GPT-4o", provider: "OpenAI", inputPer1M: 2.5, outputPer1M: 10.0, tier: "flagship" },
   { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "OpenAI", inputPer1M: 0.15, outputPer1M: 0.6, tier: "small" },
@@ -20,7 +33,59 @@ const MODELS: ModelPricing[] = [
   { id: "gemini-flash", name: "Gemini 1.5 Flash", provider: "Google", inputPer1M: 0.075, outputPer1M: 0.3, tier: "small" },
 ];
 
+const PRESETS: WorkloadPreset[] = [
+  {
+    id: "support",
+    label: "Support Bot",
+    modelId: "gpt-4o",
+    requests: 100000,
+    inputTokens: 1500,
+    outputTokens: 400,
+    useCaching: true,
+    useRouting: true,
+    useBatching: false,
+    useMeterline: true,
+  },
+  {
+    id: "rag",
+    label: "RAG / Doc Q&A",
+    modelId: "claude-sonnet",
+    requests: 50000,
+    inputTokens: 4000,
+    outputTokens: 500,
+    useCaching: true,
+    useRouting: true,
+    useBatching: false,
+    useMeterline: true,
+  },
+  {
+    id: "coding",
+    label: "Code Assistant",
+    modelId: "claude-sonnet",
+    requests: 30000,
+    inputTokens: 3000,
+    outputTokens: 900,
+    useCaching: true,
+    useRouting: false,
+    useBatching: false,
+    useMeterline: true,
+  },
+  {
+    id: "batch",
+    label: "Batch Pipeline",
+    modelId: "gemini-pro",
+    requests: 200000,
+    inputTokens: 2000,
+    outputTokens: 300,
+    useCaching: true,
+    useRouting: false,
+    useBatching: true,
+    useMeterline: true,
+  },
+];
+
 export default function HomePage() {
+  const [activePreset, setActivePreset] = useState<string>("support");
   const [modelId, setModelId] = useState<string>("gpt-4o");
   const [requestsPerMonth, setRequestsPerMonth] = useState<number>(100000);
   const [avgInputTokens, setAvgInputTokens] = useState<number>(1500);
@@ -30,6 +95,19 @@ export default function HomePage() {
   const [useBatching, setUseBatching] = useState<boolean>(false);
   const [useRouting, setUseRouting] = useState<boolean>(true);
   const [useMeterline, setUseMeterline] = useState<boolean>(true);
+  const [planFee, setPlanFee] = useState<number>(50);
+
+  const applyPreset = (preset: WorkloadPreset) => {
+    setActivePreset(preset.id);
+    setModelId(preset.modelId);
+    setRequestsPerMonth(preset.requests);
+    setAvgInputTokens(preset.inputTokens);
+    setAvgOutputTokens(preset.outputTokens);
+    setUseCaching(preset.useCaching);
+    setUseRouting(preset.useRouting);
+    setUseBatching(preset.useBatching);
+    setUseMeterline(preset.useMeterline);
+  };
 
   const breakdown = useMemo(() => {
     const model = MODELS.find((m) => m.id === modelId) ?? MODELS[0];
@@ -54,12 +132,19 @@ export default function HomePage() {
     const batchingSaving = useBatching ? runningCost * 0.25 : 0;
     runningCost -= batchingSaving;
 
+    const preMeterlineCost = runningCost;
+
     // 4. Meterline 20% committed-capacity discount (applied last to avoid double-counting)
-    const meterlineSaving = useMeterline ? runningCost * 0.2 : 0;
+    const meterlineSaving = useMeterline ? preMeterlineCost * 0.2 : 0;
     runningCost -= meterlineSaving;
 
     const totalSavings = baselineTotal - runningCost;
     const savingsPct = baselineTotal > 0 ? (totalSavings / baselineTotal) * 100 : 0;
+
+    // Break-even check for a fixed monthly plan fee at 20% Meterline discount
+    const breakEvenSpend = planFee > 0 ? planFee / 0.2 : 0;
+    const netPlanBenefit = useMeterline ? meterlineSaving - planFee : -planFee;
+    const planPaysOff = useMeterline && meterlineSaving >= planFee;
 
     return {
       model,
@@ -67,12 +152,26 @@ export default function HomePage() {
       cachingSaving,
       routingSaving,
       batchingSaving,
+      preMeterlineCost,
       meterlineSaving,
       finalTotal: runningCost,
       totalSavings,
       savingsPct,
+      breakEvenSpend,
+      netPlanBenefit,
+      planPaysOff,
     };
-  }, [modelId, requestsPerMonth, avgInputTokens, avgOutputTokens, useCaching, useBatching, useRouting, useMeterline]);
+  }, [
+    modelId,
+    requestsPerMonth,
+    avgInputTokens,
+    avgOutputTokens,
+    useCaching,
+    useBatching,
+    useRouting,
+    useMeterline,
+    planFee,
+  ]);
 
   const fmt = (n: number) =>
     n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -93,7 +192,28 @@ export default function HomePage() {
         <div className="grid gap-6 md:grid-cols-2">
           {/* Workload Form */}
           <section className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 space-y-5">
-            <h2 className="text-lg font-semibold">Workload Details</h2>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">Workload Details</h2>
+              <div className="flex flex-wrap gap-2">
+                {PRESETS.map((preset) => {
+                  const isActive = activePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition border ${
+                        isActive
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div className="space-y-1">
               <label className="text-sm font-medium text-slate-700" htmlFor="model">
@@ -102,7 +222,10 @@ export default function HomePage() {
               <select
                 id="model"
                 value={modelId}
-                onChange={(e) => setModelId(e.target.value)}
+                onChange={(e) => {
+                  setActivePreset("");
+                  setModelId(e.target.value);
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               >
                 {MODELS.map((m) => (
@@ -122,7 +245,10 @@ export default function HomePage() {
                 type="number"
                 min={0}
                 value={requestsPerMonth}
-                onChange={(e) => setRequestsPerMonth(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => {
+                  setActivePreset("");
+                  setRequestsPerMonth(Math.max(0, Number(e.target.value)));
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -137,7 +263,10 @@ export default function HomePage() {
                   type="number"
                   min={0}
                   value={avgInputTokens}
-                  onChange={(e) => setAvgInputTokens(Math.max(0, Number(e.target.value)))}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setAvgInputTokens(Math.max(0, Number(e.target.value)));
+                  }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -151,7 +280,10 @@ export default function HomePage() {
                   type="number"
                   min={0}
                   value={avgOutputTokens}
-                  onChange={(e) => setAvgOutputTokens(Math.max(0, Number(e.target.value)))}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setAvgOutputTokens(Math.max(0, Number(e.target.value)));
+                  }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -160,21 +292,63 @@ export default function HomePage() {
             <div className="pt-2 space-y-2 border-t border-slate-100">
               <p className="text-sm font-medium text-slate-700">Optimization Levers</p>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={useCaching} onChange={(e) => setUseCaching(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useCaching}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setUseCaching(e.target.checked);
+                  }}
+                />
                 Prompt caching (~40% input savings)
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={useRouting} onChange={(e) => setUseRouting(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useRouting}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setUseRouting(e.target.checked);
+                  }}
+                />
                 Smart traffic routing (35% off remaining)
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={useBatching} onChange={(e) => setUseBatching(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useBatching}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setUseBatching(e.target.checked);
+                  }}
+                />
                 Batch API for async jobs (25% off remaining)
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={useMeterline} onChange={(e) => setUseMeterline(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useMeterline}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setUseMeterline(e.target.checked);
+                  }}
+                />
                 Meterline committed capacity (20% off remaining)
               </label>
+            </div>
+
+            <div className="pt-2 space-y-1 border-t border-slate-100">
+              <label className="text-sm font-medium text-slate-700" htmlFor="planFee">
+                Monthly Committed Plan Fee (USD)
+              </label>
+              <input
+                id="planFee"
+                type="number"
+                min={0}
+                value={planFee}
+                onChange={(e) => setPlanFee(Math.max(0, Number(e.target.value)))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              />
             </div>
           </section>
 
@@ -215,6 +389,41 @@ export default function HomePage() {
                   <span>Total Savings ({breakdown.savingsPct.toFixed(1)}%)</span>
                   <span className="text-emerald-700">-{fmt(breakdown.totalSavings)}/mo</span>
                 </div>
+              </div>
+
+              {/* Plan Break-Even Check */}
+              <div
+                className={`rounded-lg p-4 border text-sm space-y-1 ${
+                  breakdown.planPaysOff
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    : "bg-amber-50 border-amber-200 text-amber-900"
+                }`}
+              >
+                <p className="font-semibold">
+                  Plan Break-Even Check:{" "}
+                  {useMeterline
+                    ? breakdown.planPaysOff
+                      ? "Worth it"
+                      : "Below break-even"
+                    : "Meterline disabled"}
+                </p>
+                <p className="text-xs leading-relaxed">
+                  {useMeterline ? (
+                    <>
+                      At a {fmt(planFee)}/mo plan fee, you need at least{" "}
+                      <strong>{fmt(breakdown.breakEvenSpend)}/mo</strong> in pre-plan spend to break even. Your
+                      current pre-plan spend is <strong>{fmt(breakdown.preMeterlineCost)}/mo</strong>, giving a net{" "}
+                      <strong>
+                        {breakdown.netPlanBenefit >= 0
+                          ? `${fmt(breakdown.netPlanBenefit)}/mo gain`
+                          : `${fmt(Math.abs(breakdown.netPlanBenefit))}/mo loss`}
+                      </strong>
+                      .
+                    </>
+                  ) : (
+                    <>Enable Meterline committed capacity to evaluate if the {fmt(planFee)}/mo plan fee pays off.</>
+                  )}
+                </p>
               </div>
             </div>
 
