@@ -96,6 +96,7 @@ export default function HomePage() {
   const [useRouting, setUseRouting] = useState<boolean>(true);
   const [useMeterline, setUseMeterline] = useState<boolean>(true);
   const [planFee, setPlanFee] = useState<number>(50);
+  const [copied, setCopied] = useState<boolean>(false);
 
   const applyPreset = (preset: WorkloadPreset) => {
     setActivePreset(preset.id);
@@ -140,6 +141,7 @@ export default function HomePage() {
 
     const totalSavings = baselineTotal - runningCost;
     const savingsPct = baselineTotal > 0 ? (totalSavings / baselineTotal) * 100 : 0;
+    const remainingPct = baselineTotal > 0 ? (runningCost / baselineTotal) * 100 : 0;
 
     // Break-even check for a fixed monthly plan fee at 20% Meterline discount
     const breakEvenSpend = planFee > 0 ? planFee / 0.2 : 0;
@@ -157,6 +159,7 @@ export default function HomePage() {
       finalTotal: runningCost,
       totalSavings,
       savingsPct,
+      remainingPct,
       breakEvenSpend,
       netPlanBenefit,
       planPaysOff,
@@ -175,6 +178,32 @@ export default function HomePage() {
 
   const fmt = (n: number) =>
     n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+
+  const handleCopyReport = async () => {
+    const planStatus = useMeterline
+      ? breakdown.planPaysOff
+        ? `Worth it (+${fmt(breakdown.netPlanBenefit)}/mo net)`
+        : `Below break-even (-${fmt(Math.abs(breakdown.netPlanBenefit))}/mo net)`
+      : "Meterline disabled";
+
+    const report = [
+      `TokenTrim · LLM Cost Optimization Report`,
+      `Model: ${breakdown.model.provider} — ${breakdown.model.name}`,
+      `Volume: ${requestsPerMonth.toLocaleString()} req/mo (${avgInputTokens} in / ${avgOutputTokens} out tokens)`,
+      `Current Spend: ${fmt(breakdown.baselineTotal)}/mo`,
+      `Optimized Spend: ${fmt(breakdown.finalTotal)}/mo`,
+      `Total Savings: ${fmt(breakdown.totalSavings)}/mo (${breakdown.savingsPct.toFixed(1)}%)`,
+      `Plan Check ($${planFee}/mo fee): ${planStatus}`,
+    ].join("\n");
+
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API fallback not needed in modern HTTPS contexts
+    }
+  };
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 py-10 px-4">
@@ -355,7 +384,16 @@ export default function HomePage() {
           {/* Results Summary */}
           <section className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold">Monthly Cost Breakdown</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">Monthly Cost Breakdown</h2>
+                <button
+                  type="button"
+                  onClick={handleCopyReport}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                >
+                  {copied ? "Copied!" : "Copy Report"}
+                </button>
+              </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-lg bg-slate-50 p-4 border border-slate-200">
@@ -365,6 +403,20 @@ export default function HomePage() {
                 <div className="rounded-lg bg-emerald-50 p-4 border border-emerald-200">
                   <p className="text-xs font-medium text-emerald-700 uppercase">Optimized Spend</p>
                   <p className="mt-1 text-2xl font-bold text-emerald-700">{fmt(breakdown.finalTotal)}</p>
+                </div>
+              </div>
+
+              {/* Visual Spend Comparison Bar */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>Remaining ({breakdown.remainingPct.toFixed(1)}%)</span>
+                  <span>Saved ({breakdown.savingsPct.toFixed(1)}%)</span>
+                </div>
+                <div className="h-3 w-full overflow-hidden rounded-full bg-emerald-100 flex">
+                  <div
+                    className="h-full bg-emerald-600 transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(0, breakdown.remainingPct))}%` }}
+                  />
                 </div>
               </div>
 
