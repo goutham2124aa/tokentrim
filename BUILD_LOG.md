@@ -13,3 +13,11 @@
 **Learned: ** Evaluating caching, batching, routing, and Meterline discounts sequentially on the recommended model prevents double-counting savings.
 **Stuck on:* Keeping savings calculations clean across edge cases and aligning Vitest/Node dependency versions cleanly.
 **Tomorrow: Build the multi-line workload input form with reload persistence, plain-English LLM intake endpoint, and full results breakdown.
+
+## Day 4
+2026-12-17
+**Hours worked:** 2
+**Shipped today:** Added report persistence (`src/lib/reportStore.ts`), report API with IP rate limiting and optional Resend email delivery (`src/app/api/reports/route.ts`), dynamic OG image generator (`src/app/api/og/route.tsx`), and public shareable report pages (`src/app/r/[id]/page.tsx`) with lead info stripped.
+**Learned:** Separating public report views from lead metadata keeps shared URLs safe for social previews without leaking emails or company names.
+**Stuck on:** PowerShell wildcard handling for bracketed Next.js dynamic route folders (`[id]`), resolved with `-LiteralPath`.
+**Tomorrow:** Write GTM, unit economics, landing copy, and metrics docs, plus conduct and document 3 customer conversations.
