@@ -1,8 +1,6 @@
 ﻿import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 
-export const runtime = "edge";
-
 export async function GET(req: NextRequest) {
   const monthly = req.nextUrl.searchParams.get("monthly") || "$0";
   const annual = req.nextUrl.searchParams.get("annual") || "$0";
