@@ -4,9 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   MODELS,
   ProviderId,
-  QUALITY_LABELS,
   QualityRequirement,
-  TASK_LABELS,
   TaskType,
 } from "@/lib/models";
 import { WorkloadLineInput, evaluatePortfolio } from "@/lib/costEngine";
@@ -14,6 +12,21 @@ import { WorkloadLineInput, evaluatePortfolio } from "@/lib/costEngine";
 const STORAGE_KEY = "tokentrim_workloads_v5";
 const INR_RATE = 84;
 const DEFAULT_QUALITY: QualityRequirement = "good-enough";
+
+const TASK_LABELS: Record<TaskType, string> = {
+  chat: "Chat / Assistant",
+  "rag-qa": "RAG / Docs Q&A",
+  summarisation: "Summarisation",
+  "code-generation": "Code Generation",
+  classification: "Classification",
+  extraction: "Data Extraction",
+};
+
+const QUALITY_LABELS: Record<QualityRequirement, string> = {
+  "good-enough": "Good enough",
+  "high-accuracy": "High accuracy",
+  "must-stay-frontier": "Must stay frontier",
+};
 
 const PROVIDER_STYLES: Record<ProviderId, string> = {
   openai: "bg-emerald-50 text-emerald-700 border-emerald-200",
