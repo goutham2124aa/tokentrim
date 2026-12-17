@@ -5,10 +5,11 @@ import { useMemo, useState } from "react";
 interface ModelPricing {
   id: string;
   name: string;
-  provider: string;
+  provider: "OpenAI" | "Anthropic" | "Google";
   inputPer1M: number;
   outputPer1M: number;
   tier: "flagship" | "mid" | "small";
+  cacheReadDiscount: number; // fraction saved on cached input reads (e.g. 0.90 = 0.1x rate)
 }
 
 interface WorkloadPreset {
@@ -19,29 +20,38 @@ interface WorkloadPreset {
   inputTokens: number;
   outputTokens: number;
   useCaching: boolean;
+  cacheHitPct: number;
   useRouting: boolean;
+  routingSharePct: number;
   useBatching: boolean;
+  batchSharePct: number;
   useMeterline: boolean;
   outputTrimPct: number;
 }
 
 const MODELS: ModelPricing[] = [
   // OpenAI (2026 lineup + legacy reference)
-  { id: "gpt-6-astra", name: "GPT-6 Astra", provider: "OpenAI", inputPer1M: 10.0, outputPer1M: 50.0, tier: "flagship" },
-  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", provider: "OpenAI", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid" },
-  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", provider: "OpenAI", inputPer1M: 1.0, outputPer1M: 5.0, tier: "mid" },
-  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "OpenAI", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small" },
-  { id: "gpt-4o", name: "GPT-4o (legacy)", provider: "OpenAI", inputPer1M: 2.5, outputPer1M: 10.0, tier: "flagship" },
-  { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "OpenAI", inputPer1M: 0.15, outputPer1M: 0.6, tier: "small" },
+  { id: "gpt-6-astra", name: "GPT-6 Astra", provider: "OpenAI", inputPer1M: 10.0, outputPer1M: 50.0, tier: "flagship", cacheReadDiscount: 0.9 },
+  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", provider: "OpenAI", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid", cacheReadDiscount: 0.9 },
+  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", provider: "OpenAI", inputPer1M: 1.0, outputPer1M: 5.0, tier: "mid", cacheReadDiscount: 0.9 },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "OpenAI", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small", cacheReadDiscount: 0.9 },
+  { id: "gpt-4o", name: "GPT-4o (legacy)", provider: "OpenAI", inputPer1M: 2.5, outputPer1M: 10.0, tier: "flagship", cacheReadDiscount: 0.5 },
+  { id: "gpt-4o-mini", name: "GPT-4o mini", provider: "OpenAI", inputPer1M: 0.15, outputPer1M: 0.6, tier: "small", cacheReadDiscount: 0.5 },
   // Anthropic (2026 lineup)
-  { id: "claude-fable-5.2", name: "Claude Fable 5.2", provider: "Anthropic", inputPer1M: 8.0, outputPer1M: 40.0, tier: "flagship" },
-  { id: "claude-opus-5.5", name: "Claude Opus 5.5", provider: "Anthropic", inputPer1M: 4.0, outputPer1M: 20.0, tier: "flagship" },
-  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", provider: "Anthropic", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid" },
-  { id: "claude-haiku-5.5", name: "Claude Haiku 5.5", provider: "Anthropic", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small" },
+  { id: "claude-fable-5.2", name: "Claude Fable 5.2", provider: "Anthropic", inputPer1M: 8.0, outputPer1M: 40.0, tier: "flagship", cacheReadDiscount: 0.9 },
+  { id: "claude-opus-5.5", name: "Claude Opus 5.5", provider: "Anthropic", inputPer1M: 4.0, outputPer1M: 20.0, tier: "flagship", cacheReadDiscount: 0.9 },
+  { id: "claude-sonnet-5.5", name: "Claude Sonnet 5.5", provider: "Anthropic", inputPer1M: 2.0, outputPer1M: 10.0, tier: "mid", cacheReadDiscount: 0.9 },
+  { id: "claude-haiku-5.5", name: "Claude Haiku 5.5", provider: "Anthropic", inputPer1M: 0.1, outputPer1M: 0.5, tier: "small", cacheReadDiscount: 0.9 },
   // Google (2026 preview tiers)
-  { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", provider: "Google", inputPer1M: 2.0, outputPer1M: 12.0, tier: "mid" },
-  { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite", provider: "Google", inputPer1M: 0.25, outputPer1M: 1.5, tier: "small" },
+  { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", provider: "Google", inputPer1M: 2.0, outputPer1M: 12.0, tier: "mid", cacheReadDiscount: 0.9 },
+  { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite", provider: "Google", inputPer1M: 0.25, outputPer1M: 1.5, tier: "small", cacheReadDiscount: 0.9 },
 ];
+
+const ROUTING_TARGETS: Record<ModelPricing["provider"], string> = {
+  OpenAI: "gpt-6-luna",
+  Anthropic: "claude-haiku-5.5",
+  Google: "gemini-3.1-flash-lite",
+};
 
 const PRESETS: WorkloadPreset[] = [
   {
@@ -52,8 +62,11 @@ const PRESETS: WorkloadPreset[] = [
     inputTokens: 1500,
     outputTokens: 400,
     useCaching: true,
+    cacheHitPct: 45,
     useRouting: true,
+    routingSharePct: 40,
     useBatching: false,
+    batchSharePct: 0,
     useMeterline: true,
     outputTrimPct: 20,
   },
@@ -65,8 +78,11 @@ const PRESETS: WorkloadPreset[] = [
     inputTokens: 4000,
     outputTokens: 500,
     useCaching: true,
+    cacheHitPct: 60,
     useRouting: true,
+    routingSharePct: 30,
     useBatching: false,
+    batchSharePct: 0,
     useMeterline: true,
     outputTrimPct: 15,
   },
@@ -78,8 +94,11 @@ const PRESETS: WorkloadPreset[] = [
     inputTokens: 3000,
     outputTokens: 900,
     useCaching: true,
+    cacheHitPct: 50,
     useRouting: false,
+    routingSharePct: 25,
     useBatching: false,
+    batchSharePct: 0,
     useMeterline: true,
     outputTrimPct: 10,
   },
@@ -91,14 +110,18 @@ const PRESETS: WorkloadPreset[] = [
     inputTokens: 2000,
     outputTokens: 300,
     useCaching: true,
+    cacheHitPct: 40,
     useRouting: false,
+    routingSharePct: 20,
     useBatching: true,
+    batchSharePct: 80,
     useMeterline: true,
     outputTrimPct: 25,
   },
 ];
 
 const USD_TO_INR = 84;
+const BATCH_API_DISCOUNT = 0.5; // Published 50% discount across OpenAI, Anthropic, and Google
 
 export default function HomePage() {
   const [activePreset, setActivePreset] = useState<string>("support");
@@ -109,8 +132,11 @@ export default function HomePage() {
   const [avgOutputTokens, setAvgOutputTokens] = useState<number>(400);
 
   const [useCaching, setUseCaching] = useState<boolean>(true);
-  const [useBatching, setUseBatching] = useState<boolean>(false);
+  const [cacheHitPct, setCacheHitPct] = useState<number>(45);
   const [useRouting, setUseRouting] = useState<boolean>(true);
+  const [routingSharePct, setRoutingSharePct] = useState<number>(40);
+  const [useBatching, setUseBatching] = useState<boolean>(false);
+  const [batchSharePct, setBatchSharePct] = useState<number>(50);
   const [useMeterline, setUseMeterline] = useState<boolean>(true);
   const [outputTrimPct, setOutputTrimPct] = useState<number>(20);
   const [planFee, setPlanFee] = useState<number>(50);
@@ -123,14 +149,20 @@ export default function HomePage() {
     setAvgInputTokens(preset.inputTokens);
     setAvgOutputTokens(preset.outputTokens);
     setUseCaching(preset.useCaching);
+    setCacheHitPct(preset.cacheHitPct);
     setUseRouting(preset.useRouting);
+    setRoutingSharePct(preset.routingSharePct);
     setUseBatching(preset.useBatching);
+    setBatchSharePct(preset.batchSharePct);
     setUseMeterline(preset.useMeterline);
     setOutputTrimPct(preset.outputTrimPct);
   };
 
   const breakdown = useMemo(() => {
     const model = MODELS.find((m) => m.id === modelId) ?? MODELS[0];
+    const targetId = ROUTING_TARGETS[model.provider];
+    const targetModel = MODELS.find((m) => m.id === targetId) ?? model;
+
     const totalInputM = (requestsPerMonth * avgInputTokens) / 1_000_000;
     const totalOutputM = (requestsPerMonth * avgOutputTokens) / 1_000_000;
 
@@ -140,20 +172,27 @@ export default function HomePage() {
 
     let runningCost = baselineTotal;
 
-    // 1. Prompt caching (saves ~40% on input tokens if enabled)
-    const cachingSaving = useCaching ? baselineInput * 0.4 : 0;
+    // 1. Prompt caching: cacheHitPct * published cache read discount (90% on 2026 models, 50% on legacy GPT-4o)
+    const cachingSaving = useCaching ? baselineInput * (cacheHitPct / 100) * model.cacheReadDiscount : 0;
     runningCost -= cachingSaving;
 
     // 2. Output token reduction (shorter responses / lower reasoning overhead)
     const outputTrimSaving = baselineOutput * (outputTrimPct / 100);
     runningCost -= outputTrimSaving;
 
-    // 3. Traffic routing to smaller model for simple queries (saves ~35% of remaining)
-    const routingSaving = useRouting && model.tier !== "small" ? runningCost * 0.35 : 0;
+    // 3. Smart traffic routing: exact price gap against the provider's smallest model
+    const targetBaselineCost = totalInputM * targetModel.inputPer1M + totalOutputM * targetModel.outputPer1M;
+    const priceGapFraction =
+      baselineTotal > 0 ? Math.max(0, 1 - targetBaselineCost / baselineTotal) : 0;
+    const canRoute = model.tier !== "small" && priceGapFraction > 0;
+    const routingSaving =
+      useRouting && canRoute ? runningCost * (routingSharePct / 100) * priceGapFraction : 0;
     runningCost -= routingSaving;
 
-    // 4. Batch API discount (saves ~25% of remaining non-urgent traffic)
-    const batchingSaving = useBatching ? runningCost * 0.25 : 0;
+    // 4. Batch API: published 50% discount * share of traffic that is async/batchable
+    const batchingSaving = useBatching
+      ? runningCost * (batchSharePct / 100) * BATCH_API_DISCOUNT
+      : 0;
     runningCost -= batchingSaving;
 
     const preMeterlineCost = runningCost;
@@ -173,6 +212,9 @@ export default function HomePage() {
 
     return {
       model,
+      targetModel,
+      priceGapFraction,
+      canRoute,
       baselineTotal,
       cachingSaving,
       outputTrimSaving,
@@ -194,8 +236,11 @@ export default function HomePage() {
     avgInputTokens,
     avgOutputTokens,
     useCaching,
-    useBatching,
+    cacheHitPct,
     useRouting,
+    routingSharePct,
+    useBatching,
+    batchSharePct,
     useMeterline,
     outputTrimPct,
     planFee,
@@ -221,7 +266,8 @@ export default function HomePage() {
       `TokenTrim · LLM Cost Optimization Report (${currency})`,
       `Model: ${breakdown.model.provider} — ${breakdown.model.name}`,
       `Volume: ${requestsPerMonth.toLocaleString()} req/mo (${avgInputTokens} in / ${avgOutputTokens} out tokens)`,
-      `Output Trim: ${outputTrimPct}%`,
+      `Cache Hit Rate: ${useCaching ? `${cacheHitPct}%` : "Off"} | Output Trim: ${outputTrimPct}%`,
+      `Routing (${breakdown.targetModel.name}): ${useRouting && breakdown.canRoute ? `${routingSharePct}%` : "Off"} | Batch (50% off): ${useBatching ? `${batchSharePct}%` : "Off"}`,
       `Current Spend: ${fmt(breakdown.baselineTotal)}/mo`,
       `Optimized Spend: ${fmt(breakdown.finalTotal)}/mo`,
       `Total Savings: ${fmt(breakdown.totalSavings)}/mo (${breakdown.savingsPct.toFixed(1)}%)`,
@@ -268,7 +314,7 @@ export default function HomePage() {
           </div>
           <h1 className="text-3xl font-bold tracking-tight">LLM Cost Optimizer</h1>
           <p className="text-slate-600">
-            Estimate your monthly API spend and see non-double-counted savings across optimization levers.
+            Estimate your monthly API spend using published vendor discounts and sequential, non-double-counted math.
           </p>
         </header>
 
@@ -372,21 +418,46 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="pt-2 space-y-2 border-t border-slate-100">
+            <div className="pt-2 space-y-3 border-t border-slate-100">
               <p className="text-sm font-medium text-slate-700">Optimization Levers</p>
-              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useCaching}
-                  onChange={(e) => {
-                    setActivePreset("");
-                    setUseCaching(e.target.checked);
-                  }}
-                />
-                Prompt caching (~40% input savings)
-              </label>
 
-              <div className="space-y-1 py-1">
+              {/* Prompt Caching */}
+              <div className="space-y-1">
+                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useCaching}
+                    onChange={(e) => {
+                      setActivePreset("");
+                      setUseCaching(e.target.checked);
+                    }}
+                  />
+                  Prompt caching ({Math.round(breakdown.model.cacheReadDiscount * 100)}% read discount)
+                </label>
+                {useCaching && (
+                  <div className="pl-5 space-y-0.5">
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Cache hit rate</span>
+                      <span className="font-semibold text-slate-800">{cacheHitPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={95}
+                      step={5}
+                      value={cacheHitPct}
+                      onChange={(e) => {
+                        setActivePreset("");
+                        setCacheHitPct(Number(e.target.value));
+                      }}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Output Trim */}
+              <div className="space-y-1">
                 <div className="flex justify-between text-xs text-slate-600">
                   <label htmlFor="outputTrim">Output token trimming (concise responses)</label>
                   <span className="font-semibold text-slate-900">{outputTrimPct}%</span>
@@ -406,28 +477,78 @@ export default function HomePage() {
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useRouting}
-                  onChange={(e) => {
-                    setActivePreset("");
-                    setUseRouting(e.target.checked);
-                  }}
-                />
-                Smart traffic routing (35% off remaining)
-              </label>
-              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useBatching}
-                  onChange={(e) => {
-                    setActivePreset("");
-                    setUseBatching(e.target.checked);
-                  }}
-                />
-                Batch API for async jobs (25% off remaining)
-              </label>
+              {/* Smart Traffic Routing */}
+              <div className="space-y-1">
+                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useRouting}
+                    onChange={(e) => {
+                      setActivePreset("");
+                      setUseRouting(e.target.checked);
+                    }}
+                  />
+                  Smart routing to {breakdown.targetModel.name}
+                  {breakdown.canRoute ? ` (${Math.round(breakdown.priceGapFraction * 100)}% cheaper)` : ""}
+                </label>
+                {useRouting && breakdown.canRoute && (
+                  <div className="pl-5 space-y-0.5">
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Share of traffic routed</span>
+                      <span className="font-semibold text-slate-800">{routingSharePct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={80}
+                      step={5}
+                      value={routingSharePct}
+                      onChange={(e) => {
+                        setActivePreset("");
+                        setRoutingSharePct(Number(e.target.value));
+                      }}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Batch API */}
+              <div className="space-y-1">
+                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useBatching}
+                    onChange={(e) => {
+                      setActivePreset("");
+                      setUseBatching(e.target.checked);
+                    }}
+                  />
+                  Batch API (published 50% async discount)
+                </label>
+                {useBatching && (
+                  <div className="pl-5 space-y-0.5">
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Batchable traffic share</span>
+                      <span className="font-semibold text-slate-800">{batchSharePct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={batchSharePct}
+                      onChange={(e) => {
+                        setActivePreset("");
+                        setBatchSharePct(Number(e.target.value));
+                      }}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Meterline */}
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -497,7 +618,7 @@ export default function HomePage() {
 
               <div className="space-y-2 text-sm pt-2">
                 <div className="flex justify-between text-slate-600">
-                  <span>Prompt caching</span>
+                  <span>Prompt caching ({useCaching ? `${cacheHitPct}% hit` : "off"})</span>
                   <span className="font-medium text-emerald-700">-{fmt(breakdown.cachingSaving)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
@@ -505,11 +626,13 @@ export default function HomePage() {
                   <span className="font-medium text-emerald-700">-{fmt(breakdown.outputTrimSaving)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Traffic routing</span>
+                  <span>
+                    Traffic routing ({useRouting && breakdown.canRoute ? `${routingSharePct}%` : "off"})
+                  </span>
                   <span className="font-medium text-emerald-700">-{fmt(breakdown.routingSaving)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Batching</span>
+                  <span>Batching ({useBatching ? `${batchSharePct}% × 50%` : "off"})</span>
                   <span className="font-medium text-emerald-700">-{fmt(breakdown.batchingSaving)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
@@ -559,7 +682,7 @@ export default function HomePage() {
             </div>
 
             <p className="text-xs text-slate-500">
-              Each lever is applied sequentially to the remaining spend so savings are never double-counted.
+              Each lever is applied sequentially using published provider discounts so savings are never double-counted.
             </p>
           </section>
         </div>
