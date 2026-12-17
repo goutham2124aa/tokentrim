@@ -1,0 +1,403 @@
+﻿export type ProviderId =
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "mistral"
+  | "deepseek"
+  | "groq";
+
+export type ModelSize = "flagship" | "mid" | "small";
+
+export type TaskType =
+  | "chat"
+  | "classification-extraction"
+  | "summarisation"
+  | "code-generation"
+  | "rag-qa"
+  | "agentic-multi-step";
+
+export type QualityRequirement =
+  | "must-stay-frontier"
+  | "good-enough"
+  | "cheapest-that-works";
+
+export interface ModelSpec {
+  id: string;
+  name: string;
+  provider: ProviderId;
+  providerName: string;
+  size: ModelSize;
+  inputPer1M: number;
+  outputPer1M: number;
+  cachedInputPer1M: number;
+  batchDiscountRatio: number;
+  tiersByTask: Record<TaskType, QualityRequirement>;
+  tradeOffNote: string;
+}
+
+export const MODELS: ModelSpec[] = [
+  {
+    id: "gpt-5-4",
+    name: "GPT-5.4",
+    provider: "openai",
+    providerName: "OpenAI",
+    size: "flagship",
+    inputPer1M: 2.5,
+    outputPer1M: 15.0,
+    cachedInputPer1M: 0.25,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "must-stay-frontier",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "must-stay-frontier",
+      "code-generation": "must-stay-frontier",
+      "rag-qa": "must-stay-frontier",
+      "agentic-multi-step": "must-stay-frontier",
+    },
+    tradeOffNote: "Highest capability and reasoning, highest token cost.",
+  },
+  {
+    id: "gpt-5",
+    name: "GPT-5",
+    provider: "openai",
+    providerName: "OpenAI",
+    size: "mid",
+    inputPer1M: 1.25,
+    outputPer1M: 10.0,
+    cachedInputPer1M: 0.125,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "good-enough",
+      "code-generation": "good-enough",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "good-enough",
+    },
+    tradeOffNote: "Strong balanced performance at roughly half input cost vs GPT-5.4.",
+  },
+  {
+    id: "gpt-5-nano",
+    name: "GPT-5 Nano",
+    provider: "openai",
+    providerName: "OpenAI",
+    size: "small",
+    inputPer1M: 0.05,
+    outputPer1M: 0.4,
+    cachedInputPer1M: 0.005,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "cheapest-that-works",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Lowest cost and latency; best for narrow or high-volume simple tasks.",
+  },
+  {
+    id: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
+    provider: "anthropic",
+    providerName: "Anthropic",
+    size: "flagship",
+    inputPer1M: 4.0,
+    outputPer1M: 20.0,
+    cachedInputPer1M: 0.2,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "must-stay-frontier",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "must-stay-frontier",
+      "code-generation": "must-stay-frontier",
+      "rag-qa": "must-stay-frontier",
+      "agentic-multi-step": "must-stay-frontier",
+    },
+    tradeOffNote: "Flagship depth for complex multi-step and coding workflows; highest cost.",
+  },
+  {
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
+    provider: "anthropic",
+    providerName: "Anthropic",
+    size: "mid",
+    inputPer1M: 2.0,
+    outputPer1M: 10.0,
+    cachedInputPer1M: 0.1,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "good-enough",
+      "code-generation": "good-enough",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "good-enough",
+    },
+    tradeOffNote: "Strong coding and reasoning balance at half Opus pricing.",
+  },
+  {
+    id: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
+    provider: "anthropic",
+    providerName: "Anthropic",
+    size: "small",
+    inputPer1M: 0.1,
+    outputPer1M: 0.5,
+    cachedInputPer1M: 0.01,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "good-enough",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Fast and low-cost; suited for structured extraction and lightweight chat.",
+  },
+  {
+    id: "gemini-4-carbon",
+    name: "Gemini 4 Carbon",
+    provider: "google",
+    providerName: "Google (Gemini)",
+    size: "flagship",
+    inputPer1M: 4.0,
+    outputPer1M: 20.0,
+    cachedInputPer1M: 0.2,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "must-stay-frontier",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "must-stay-frontier",
+      "code-generation": "must-stay-frontier",
+      "rag-qa": "must-stay-frontier",
+      "agentic-multi-step": "must-stay-frontier",
+    },
+    tradeOffNote: "Top-tier Gemini reasoning and multimodal scale; premium pricing.",
+  },
+  {
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    provider: "google",
+    providerName: "Google (Gemini)",
+    size: "mid",
+    inputPer1M: 1.5,
+    outputPer1M: 7.5,
+    cachedInputPer1M: 0.075,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "good-enough",
+      "summarisation": "good-enough",
+      "code-generation": "good-enough",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "good-enough",
+    },
+    tradeOffNote: "Lower output cost than flagship with strong general and RAG throughput.",
+  },
+  {
+    id: "gemini-3-1-flash-lite",
+    name: "Gemini 3.1 Flash-Lite Preview",
+    provider: "google",
+    providerName: "Google (Gemini)",
+    size: "small",
+    inputPer1M: 0.25,
+    outputPer1M: 1.5,
+    cachedInputPer1M: 0.025,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "good-enough",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Low-cost preview tier; verify against task edge cases before production cutover.",
+  },
+  {
+    id: "mistral-large-4",
+    name: "Mistral Large 4",
+    provider: "mistral",
+    providerName: "Mistral",
+    size: "flagship",
+    inputPer1M: 0.7,
+    outputPer1M: 2.1,
+    cachedInputPer1M: 0.07,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "must-stay-frontier",
+      "summarisation": "good-enough",
+      "code-generation": "good-enough",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "good-enough",
+    },
+    tradeOffNote: "Aggressive list pricing for high-volume workloads; less frontier headroom on hard agents.",
+  },
+  {
+    id: "mistral-small-4",
+    name: "Mistral Small 4",
+    provider: "mistral",
+    providerName: "Mistral",
+    size: "mid",
+    inputPer1M: 0.15,
+    outputPer1M: 0.6,
+    cachedInputPer1M: 0.015,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "good-enough",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Very economical mid-small option for extraction and routine tasks.",
+  },
+  {
+    id: "ministral-3-3b",
+    name: "Ministral 3 3B",
+    provider: "mistral",
+    providerName: "Mistral",
+    size: "small",
+    inputPer1M: 0.1,
+    outputPer1M: 0.1,
+    cachedInputPer1M: 0.01,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "cheapest-that-works",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Ultra-low output cost; best for simple routing, tagging, or short classification.",
+  },
+  {
+    id: "deepseek-v4-pro",
+    name: "DeepSeek-V4-Pro",
+    provider: "deepseek",
+    providerName: "DeepSeek",
+    size: "flagship",
+    inputPer1M: 0.435,
+    outputPer1M: 0.87,
+    cachedInputPer1M: 0.003625,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "good-enough",
+      "summarisation": "good-enough",
+      "code-generation": "good-enough",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "good-enough",
+    },
+    tradeOffNote: "Low token cost and deep cache discount; evaluate compliance/hosting fit for your team.",
+  },
+  {
+    id: "deepseek-v4-1-flash",
+    name: "DeepSeek-V4.1-Flash",
+    provider: "deepseek",
+    providerName: "DeepSeek",
+    size: "mid",
+    inputPer1M: 0.15,
+    outputPer1M: 0.6,
+    cachedInputPer1M: 0.003,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "good-enough",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "High cost-efficiency; off-peak rates depend on window timing.",
+  },
+  {
+    id: "deepseek-v4-flash",
+    name: "DeepSeek-V4-Flash",
+    provider: "deepseek",
+    providerName: "DeepSeek",
+    size: "small",
+    inputPer1M: 0.14,
+    outputPer1M: 0.28,
+    cachedInputPer1M: 0.0028,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "cheapest-that-works",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Minimal per-token spend for high-volume simple classification and summaries.",
+  },
+  {
+    id: "llama-3-3-70b-versatile",
+    name: "Llama 3.3 70B Versatile",
+    provider: "groq",
+    providerName: "Groq",
+    size: "flagship",
+    inputPer1M: 0.59,
+    outputPer1M: 0.79,
+    cachedInputPer1M: 0.295,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "good-enough",
+      "classification-extraction": "good-enough",
+      "summarisation": "good-enough",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "good-enough",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Fast open-weight inference with low output rates; less suited for complex multi-step agents.",
+  },
+  {
+    id: "gpt-oss-20b",
+    name: "GPT-OSS 20B",
+    provider: "groq",
+    providerName: "Groq",
+    size: "mid",
+    inputPer1M: 0.075,
+    outputPer1M: 0.3,
+    cachedInputPer1M: 0.0375,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "good-enough",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Very low cost per token; test accuracy on nuanced prompts before full rollout.",
+  },
+  {
+    id: "llama-3-1-8b-instant",
+    name: "Llama 3.1 8B Instant",
+    provider: "groq",
+    providerName: "Groq",
+    size: "small",
+    inputPer1M: 0.05,
+    outputPer1M: 0.08,
+    cachedInputPer1M: 0.025,
+    batchDiscountRatio: 0.5,
+    tiersByTask: {
+      "chat": "cheapest-that-works",
+      "classification-extraction": "cheapest-that-works",
+      "summarisation": "cheapest-that-works",
+      "code-generation": "cheapest-that-works",
+      "rag-qa": "cheapest-that-works",
+      "agentic-multi-step": "cheapest-that-works",
+    },
+    tradeOffNote: "Ultra-cheap and fast for simple tasks; limited reasoning depth on complex prompts.",
+  },
+];
+
+export function getModelById(id: string): ModelSpec {
+  return MODELS.find((m) => m.id === id) ?? MODELS[0];
+}
